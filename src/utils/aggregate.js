@@ -75,7 +75,8 @@ export function dailySeries(events, days = 7) {
       diapersPoo: dayEvents.filter(e => isDiaper(e) && (e.data?.kind === 'dirty' || e.data?.kind === 'both')).length,
       // Sleep is counted by overlap with this day, so an overnight sleep is
       // split across the two days it spans (not dumped onto the start day).
-      sleepHours: sleepOverlapHours(events, dayStart.getTime(), dayEnd.getTime()),
+      // Split into night (the main overnight stretch) and day (naps).
+      ...sleepOverlapHours(events, dayStart.getTime(), dayEnd.getTime()),
     })
   }
   return series
@@ -94,11 +95,25 @@ export function feedMilkCategory(e) {
   return 'other'
 }
 
-// Total hours of completed sleep that fall within the [dayStartMs, dayEndMs)
-// window. Each sleep interval is clipped to the window, so a sleep crossing
-// midnight contributes only its portion to each day.
+// A sleep counts as night sleep when it starts in [20:00, 07:00) local time:
+// bedtime is usually 20:30-22:00 and waking 07:00-09:00, so this also catches
+// going back to sleep after a night feed, while morning and evening naps
+// stay day sleep. A night sleep running past 07:00 stays night sleep whole.
+const NIGHT_START_HOUR = 20
+const NIGHT_END_HOUR = 7
+
+export function isNightSleep(e) {
+  const h = new Date(e.timestamp_start).getHours()
+  return h >= NIGHT_START_HOUR || h < NIGHT_END_HOUR
+}
+
+// Hours of completed sleep that fall within the [dayStartMs, dayEndMs) window,
+// as { sleepHours, sleepDayHours, sleepNightHours }. Each sleep interval is
+// clipped to the window, so a sleep crossing midnight contributes only its
+// portion to each day.
 function sleepOverlapHours(events, dayStartMs, dayEndMs) {
-  let ms = 0
+  let dayMs = 0
+  let nightMs = 0
   for (const e of events) {
     if (!e.extracted || e.type !== 'sleep' || !e.timestamp_start || !e.timestamp_end) continue
     const s = new Date(e.timestamp_start).getTime()
@@ -106,9 +121,12 @@ function sleepOverlapHours(events, dayStartMs, dayEndMs) {
     if (!(en > s)) continue
     const lo = Math.max(s, dayStartMs)
     const hi = Math.min(en, dayEndMs)
-    if (hi > lo) ms += hi - lo
+    if (hi <= lo) continue
+    if (isNightSleep(e)) nightMs += hi - lo
+    else dayMs += hi - lo
   }
-  return Math.round((ms / 3_600_000) * 10) / 10
+  const hrs = ms => Math.round((ms / 3_600_000) * 10) / 10
+  return { sleepHours: hrs(dayMs + nightMs), sleepDayHours: hrs(dayMs), sleepNightHours: hrs(nightMs) }
 }
 
 const TO_KG = { kg: 1, g: 0.001, lb: 0.453592, oz: 0.028350 }

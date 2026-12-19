@@ -59,7 +59,7 @@ export default function TrendView({ events }) {
         </div>
         <FeedMilkBarRow title="Feed volume / day (by milk type)" series={series} />
         <BarRow title="Breast feeds (latches) / day" series={series} field="feedsBreast" color="bg-blue-500" unit="" />
-        <BarRow title="Total sleep (hrs)" series={series} field="sleepHours" color="bg-indigo-400" unit="h" />
+        <SleepBarRow title="Total sleep (hrs)" series={series} />
         <StackedBarRow title="Diapers / day" series={series} />
       </section>
 
@@ -239,6 +239,61 @@ function StackedBarRow({ title, series }) {
                   )}
                 </div>
                 <div className="text-[10px] text-gray-500 dark:text-gray-400 h-3.5">{showLabel ? total : ''}</div>
+                <div className="text-[10px] text-gray-500 dark:text-gray-400">{showLabel ? d.label : ''}</div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ─── SleepBarRow ──────────────────────────────────────────────────────────────
+// Daily sleep stacked as day sleep (bottom) and night sleep (top); see
+// isNightSleep in utils/aggregate for how a sleep is classed as night.
+function SleepBarRow({ title, series }) {
+  const [tooltip, setTooltip] = useState(null)
+  const max = Math.max(...series.map(d => d.sleepHours), 1)
+  const step = labelStep(series.length)
+
+  return (
+    <div>
+      <div className="flex items-center gap-3 mb-1.5">
+        <span className="text-xs text-gray-400 dark:text-gray-500">{title}</span>
+        <span className="flex items-center gap-1 text-[10px] text-gray-400 dark:text-gray-500">
+          <span className="inline-block w-2 h-2 rounded-sm bg-sky-300" /> day
+          <span className="inline-block w-2 h-2 rounded-sm bg-indigo-600 ml-1" /> night
+        </span>
+      </div>
+      <div className="flex items-start gap-1">
+        <YAxis max={max} unit="h" />
+        <div className="flex-1 flex items-start gap-2">
+          {series.map((d, i) => {
+            // Strictly proportional so the stacked total matches the y-axis.
+            const dayPx = (d.sleepDayHours / max) * TRACK_PX
+            const nightPx = (d.sleepNightHours / max) * TRACK_PX
+            const isFirst = i === 0
+            const isLast = i === series.length - 1
+            const tipPos = isFirst ? 'left-0' : isLast ? 'right-0' : 'left-1/2 -translate-x-1/2'
+            const showLabel = (series.length - 1 - i) % step === 0
+            return (
+              <div key={d.key} className="flex-1 min-w-0 flex flex-col items-center gap-1">
+                <div
+                  className="relative w-full flex flex-col justify-end cursor-pointer hover:opacity-75 transition-opacity"
+                  style={{ height: TRACK_PX }}
+                  onClick={() => setTooltip(tooltip === d.key ? null : d.key)}
+                >
+                  <Gridlines />
+                  <div className={`relative w-full bg-indigo-600 ${nightPx > 0 ? 'rounded-t' : ''}`} style={{ height: nightPx }} />
+                  <div className={`relative w-full bg-sky-300 ${nightPx > 0 ? '' : 'rounded-t'}`} style={{ height: dayPx }} />
+                  {tooltip === d.key && d.sleepHours > 0 && (
+                    <div className={`absolute -top-6 ${tipPos} rounded bg-gray-800 dark:bg-gray-100 text-white dark:text-gray-900 text-[10px] px-1.5 py-0.5 whitespace-nowrap z-10 shadow`}>
+                      day {d.sleepDayHours}h · night {d.sleepNightHours}h
+                    </div>
+                  )}
+                </div>
+                <div className="text-[10px] text-gray-500 dark:text-gray-400 h-3.5">{showLabel ? `${d.sleepHours}h` : ''}</div>
                 <div className="text-[10px] text-gray-500 dark:text-gray-400">{showLabel ? d.label : ''}</div>
               </div>
             )
