@@ -60,7 +60,7 @@ export default function TrendView({ events }) {
         <FeedMilkBarRow title="Feed volume / day (by milk type)" series={series} />
         <BarRow title="Breast feeds (latches) / day" series={series} field="feedsBreast" color="bg-blue-500" unit="" />
         <PumpingRow title="Pumping / day" series={series} />
-        <SleepBarRow title="Total sleep (hrs)" series={series} />
+        <SleepBarRow title="Total sleep" series={series} />
         <StackedBarRow title="Diapers / day" series={series} />
       </section>
 
@@ -125,8 +125,16 @@ function labelStep(len) {
   return Math.max(1, Math.ceil(len / 6))
 }
 
-function YAxis({ max, unit = '' }) {
-  const ticks = [max, max / 2, 0].map(v => Math.round(v * 10) / 10)
+// Hours as "7h30" (or "7h" on the hour), never decimal hours.
+function fmtHM(hours) {
+  const total = Math.round(hours * 60)
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, '0')}`
+}
+
+function YAxis({ max, unit = '', format }) {
+  const ticks = [max, max / 2, 0].map(v => (format ? format(v) : `${Math.round(v * 10) / 10}${unit}`))
   return (
     <div className="relative pr-1 shrink-0" style={{ height: TRACK_PX, width: Y_AXIS_W }}>
       {ticks.map((v, i) => (
@@ -135,7 +143,7 @@ function YAxis({ max, unit = '' }) {
           className="absolute right-1 text-[9px] text-gray-500 dark:text-gray-400 leading-none text-right -translate-y-1/2"
           style={{ top: `${TICK_PCTS[i]}%` }}
         >
-          {v}{unit}
+          {v}
         </span>
       ))}
     </div>
@@ -365,7 +373,8 @@ function StackedBarRow({ title, series }) {
 // isNightSleep in utils/aggregate for how a sleep is classed as night.
 function SleepBarRow({ title, series }) {
   const [tooltip, setTooltip] = useState(null)
-  const max = Math.max(...series.map(d => d.sleepHours), 1)
+  // Whole even number of hours so every tick (max, max/2, 0) is a whole hour.
+  const max = Math.ceil(Math.max(...series.map(d => d.sleepHours), 1) / 2) * 2
   const step = labelStep(series.length)
 
   return (
@@ -378,7 +387,7 @@ function SleepBarRow({ title, series }) {
         </span>
       </div>
       <div className="flex items-start gap-1">
-        <YAxis max={max} unit="h" />
+        <YAxis max={max} format={fmtHM} />
         <div className="flex-1 flex items-start gap-2">
           {series.map((d, i) => {
             // Strictly proportional so the stacked total matches the y-axis.
@@ -400,11 +409,11 @@ function SleepBarRow({ title, series }) {
                   <div className={`relative w-full bg-sky-300 ${nightPx > 0 ? '' : 'rounded-t'}`} style={{ height: dayPx }} />
                   {tooltip === d.key && d.sleepHours > 0 && (
                     <div className={`absolute -top-6 ${tipPos} rounded bg-gray-800 dark:bg-gray-100 text-white dark:text-gray-900 text-[10px] px-1.5 py-0.5 whitespace-nowrap z-10 shadow`}>
-                      day {d.sleepDayHours}h · night {d.sleepNightHours}h
+                      day {fmtHM(d.sleepDayHours)} · night {fmtHM(d.sleepNightHours)}
                     </div>
                   )}
                 </div>
-                <div className="text-[10px] text-gray-500 dark:text-gray-400 h-3.5">{showLabel ? `${d.sleepHours}h` : ''}</div>
+                <div className="text-[10px] text-gray-500 dark:text-gray-400 h-3.5">{showLabel ? fmtHM(d.sleepHours) : ''}</div>
                 <div className="text-[10px] text-gray-500 dark:text-gray-400">{showLabel ? d.label : ''}</div>
               </div>
             )
