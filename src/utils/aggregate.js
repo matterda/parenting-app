@@ -65,6 +65,7 @@ export function dailySeries(events, days = 7) {
       feedsBottleFormulaMl: volSum(bottleFormula),
       feedsBottleBreastmilkMl: volSum(bottleBreastmilk),
       feedsOtherMl: volSum(otherFeeds),
+      pumpings: pumpEvents.length,
       // Count breasts pumped, not sessions: a 'both' log counts as 2, a
       // single-side (or unspecified) log as 1 — so two single-breast logs
       // weigh the same as one log covering both breasts.

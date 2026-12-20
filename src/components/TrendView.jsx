@@ -59,6 +59,8 @@ export default function TrendView({ events }) {
         </div>
         <FeedMilkBarRow title="Feed volume / day (by milk type)" series={series} />
         <BarRow title="Breast feeds (latches) / day" series={series} field="feedsBreast" color="bg-blue-500" unit="" />
+        <BarRow title="Pumps / day" series={series} field="pumpings" color="bg-rose-400" unit="" />
+        <BarRow title="Pumped volume / day (ml)" series={series} field="pumpingsVolumeMl" color="bg-rose-300" unit="ml" />
         <SleepBarRow title="Total sleep (hrs)" series={series} />
         <StackedBarRow title="Diapers / day" series={series} />
       </section>
