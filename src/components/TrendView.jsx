@@ -59,8 +59,7 @@ export default function TrendView({ events }) {
         </div>
         <FeedMilkBarRow title="Feed volume / day (by milk type)" series={series} />
         <BarRow title="Breast feeds (latches) / day" series={series} field="feedsBreast" color="bg-blue-500" unit="" />
-        <BarRow title="Pumps / day" series={series} field="pumpings" color="bg-rose-400" unit="" />
-        <BarRow title="Pumped volume / day (ml)" series={series} field="pumpingsVolumeMl" color="bg-rose-300" unit="ml" />
+        <PumpingRow title="Pumping / day" series={series} />
         <SleepBarRow title="Total sleep (hrs)" series={series} />
         <StackedBarRow title="Diapers / day" series={series} />
       </section>
@@ -196,6 +195,116 @@ function BarRow({ title, series, field, color, unit }) {
           })}
         </div>
       </div>
+    </div>
+  )
+}
+
+// ─── PumpingRow ───────────────────────────────────────────────────────────────
+// Two y axes in one chart: pumped volume as bars against the left axis (ml),
+// number of pumps as a line with dots against the right axis.
+const PUMP_LINE_COLOR = '#e11d48' // rose-600: reads against the rose-300 bars in light and dark
+const COL_GAP_PX = 8 // matches gap-2 between day columns
+
+function PumpingRow({ title, series }) {
+  const [tooltip, setTooltip] = useState(null)
+  const [plotW, setPlotW] = useState(0)
+  const plotRef = useRef(null)
+  useLayoutEffect(() => {
+    const el = plotRef.current
+    if (!el) return
+    const ro = new ResizeObserver(([entry]) => setPlotW(entry.contentRect.width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const maxMl = Math.max(...series.map(d => d.pumpingsVolumeMl), 1)
+  // Round the count axis up to an even number so its mid tick is a whole pump.
+  const rawMaxCount = Math.max(...series.map(d => d.pumpings), 1)
+  const maxCount = rawMaxCount % 2 === 0 ? rawMaxCount : rawMaxCount + 1
+  const step = labelStep(series.length)
+
+  // Column centres, matching the flex-1 + gap-2 layout of the day columns.
+  const n = series.length
+  const colW = n > 0 ? (plotW - (n - 1) * COL_GAP_PX) / n : 0
+  const cx = i => i * (colW + COL_GAP_PX) + colW / 2
+  const cy = v => TRACK_PX - (v / maxCount) * TRACK_PX
+  const points = series.map((d, i) => `${cx(i)},${cy(d.pumpings)}`).join(' ')
+
+  return (
+    <div>
+      <div className="flex items-center gap-3 mb-1.5 flex-wrap">
+        <span className="text-xs text-gray-400 dark:text-gray-500">{title}</span>
+        <span className="flex items-center gap-2 text-[10px] text-gray-400 dark:text-gray-500">
+          <span className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-sm bg-rose-300" />volume (ml, left)</span>
+          <span className="flex items-center gap-1">
+            <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: PUMP_LINE_COLOR }} />pumps (right)
+          </span>
+        </span>
+      </div>
+      <div className="flex items-start gap-1">
+        <YAxis max={maxMl} unit="ml" />
+        <div className="relative flex-1 min-w-0">
+          <div ref={plotRef} className="flex items-start gap-2">
+            {series.map((d, i) => {
+              const val = d.pumpingsVolumeMl
+              const px = val > 0 ? Math.max((val / maxMl) * TRACK_PX, 4) : 0
+              const isFirst = i === 0
+              const isLast = i === series.length - 1
+              const tipPos = isFirst ? 'left-0' : isLast ? 'right-0' : 'left-1/2 -translate-x-1/2'
+              const showLabel = (series.length - 1 - i) % step === 0
+              return (
+                <div key={d.key} className="flex-1 min-w-0 flex flex-col items-center gap-1">
+                  <div
+                    className="relative w-full flex items-end justify-center cursor-pointer"
+                    style={{ height: TRACK_PX }}
+                    onClick={() => setTooltip(tooltip === d.key ? null : d.key)}
+                  >
+                    <Gridlines />
+                    <div className="relative w-full rounded-t bg-rose-300 hover:opacity-75 transition-opacity" style={{ height: px }} />
+                    {tooltip === d.key && (
+                      <div className={`absolute -top-6 ${tipPos} rounded bg-gray-800 dark:bg-gray-100 text-white dark:text-gray-900 text-[10px] px-1.5 py-0.5 whitespace-nowrap z-10 shadow`}>
+                        {val}ml · {d.pumpings} {d.pumpings === 1 ? 'pump' : 'pumps'}
+                      </div>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-gray-500 dark:text-gray-400 h-3.5">{showLabel ? `${val}ml` : ''}</div>
+                  <div className="text-[10px] text-gray-500 dark:text-gray-400">{showLabel ? d.label : ''}</div>
+                </div>
+              )
+            })}
+          </div>
+          {plotW > 0 && (
+            <svg
+              className="absolute left-0 top-0 pointer-events-none overflow-visible"
+              width={plotW}
+              height={TRACK_PX}
+            >
+              <polyline points={points} fill="none" stroke={PUMP_LINE_COLOR} strokeWidth="1.5" strokeLinejoin="round" />
+              {series.map((d, i) => (
+                <circle key={d.key} cx={cx(i)} cy={cy(d.pumpings)} r="2.5" fill={PUMP_LINE_COLOR} />
+              ))}
+            </svg>
+          )}
+        </div>
+        <RightYAxis max={maxCount} />
+      </div>
+    </div>
+  )
+}
+
+function RightYAxis({ max }) {
+  const ticks = [max, max / 2, 0]
+  return (
+    <div className="relative pl-1 shrink-0" style={{ height: TRACK_PX, width: 20 }}>
+      {ticks.map((v, i) => (
+        <span
+          key={i}
+          className="absolute left-1 text-[9px] leading-none -translate-y-1/2"
+          style={{ top: `${TICK_PCTS[i]}%`, color: PUMP_LINE_COLOR }}
+        >
+          {v}
+        </span>
+      ))}
     </div>
   )
 }
